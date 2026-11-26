@@ -1,0 +1,19 @@
+{
+  "name": "jewellery-pos/backend",
+  "description": "Gold & Silver Jewellery POS — PHP REST API backend",
+  "type": "project",
+  "require": {
+    "php": ">=8.1",
+    "firebase/php-jwt": "^7.1",
+    "vlucas/phpdotenv": "^5.6",
+    "phpoffice/phpspreadsheet": "^5.10"
+  },
+  "autoload": {
+    "psr-4": {
+      "App\\": "src/"
+    }
+  },
+  "config": {
+    "optimize-autoloader": true
+  }
+}
