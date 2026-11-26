@@ -1,28 +1,35 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Moon, Sun, Languages, LogOut, Menu, X } from 'lucide-react';
+import { Moon, Sun, Languages, LogOut, Menu, X, ChevronDown } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useTheme } from '../context/ThemeContext.jsx';
 import { useI18n } from '../context/I18nContext.jsx';
 
-const NAV_ITEMS = [
+const PRIMARY_NAV_ITEMS = [
   { to: '/', key: 'dashboard' },
   { to: '/pos', key: 'billing' },
   { to: '/items', key: 'items' },
   { to: '/inventory', key: 'inventory' },
   { to: '/metal-rates', key: 'metal_rates' },
   { to: '/customers', key: 'customers' },
-  { to: '/suppliers', key: 'suppliers' },
   { to: '/purchases', key: 'purchases' },
   { to: '/old-gold-exchange', key: 'old_gold_exchange' },
+  { to: '/reports', key: 'reports' },
+];
+
+const MORE_NAV_ITEMS = [
+  { to: '/suppliers', key: 'suppliers' },
   { to: '/manufacturing', key: 'manufacturing' },
   { to: '/returns', key: 'returns' },
   { to: '/repairs', key: 'repairs' },
   { to: '/cash-session', key: 'cash_session' },
-  { to: '/reports', key: 'reports' },
+  { to: '/stock-verification', key: 'stock_verification' },
   { to: '/settings', key: 'settings' },
   { to: '/users', key: 'users' },
+  { to: '/audit-log', key: 'audit_log' },
 ];
+
+const ALL_NAV_ITEMS = [...PRIMARY_NAV_ITEMS, ...MORE_NAV_ITEMS];
 
 /** The ONE permanent shell — top navigation only, no sidebar (per the project's layout requirement). */
 export function TopNav() {
@@ -32,8 +39,15 @@ export function TopNav() {
   const location = useLocation();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   const isActive = (to) => (to === '/' ? location.pathname === '/' : location.pathname.startsWith(to));
+  const isMoreActive = MORE_NAV_ITEMS.some((item) => isActive(item.to));
+
+  const linkClass = (to) =>
+    `whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
+      isActive(to) ? 'bg-gold/10 text-gold-dark' : 'text-ink-soft hover:bg-surface-alt hover:text-ink'
+    }`;
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-surface">
@@ -42,18 +56,35 @@ export function TopNav() {
           {t('app_name')}
         </Link>
 
-        <nav className="hidden flex-1 items-center gap-1 overflow-x-auto lg:flex">
-          {NAV_ITEMS.map((item) => (
-            <Link
-              key={item.to}
-              to={item.to}
-              className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
-                isActive(item.to) ? 'bg-gold/10 text-gold-dark' : 'text-ink-soft hover:bg-surface-alt hover:text-ink'
-              }`}
-            >
+        <nav className="hidden flex-1 items-center gap-1 lg:flex">
+          {PRIMARY_NAV_ITEMS.map((item) => (
+            <Link key={item.to} to={item.to} className={linkClass(item.to)}>
               {t(item.key)}
             </Link>
           ))}
+
+          <div className="relative">
+            <button
+              onClick={() => setMoreOpen((v) => !v)}
+              className={`flex items-center gap-1 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
+                isMoreActive ? 'bg-gold/10 text-gold-dark' : 'text-ink-soft hover:bg-surface-alt hover:text-ink'
+              }`}
+            >
+              More <ChevronDown size={14} />
+            </button>
+            {moreOpen && (
+              <>
+                <div className="fixed inset-0 z-10" onClick={() => setMoreOpen(false)} />
+                <div className="absolute left-0 z-20 mt-1 w-56 rounded-xl border border-border bg-surface p-1.5 shadow-lg">
+                  {MORE_NAV_ITEMS.map((item) => (
+                    <Link key={item.to} to={item.to} onClick={() => setMoreOpen(false)} className={`block ${linkClass(item.to)}`}>
+                      {t(item.key)}
+                    </Link>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
         </nav>
 
         <div className="ml-auto flex items-center gap-1.5">
@@ -85,7 +116,7 @@ export function TopNav() {
 
       {mobileOpen && (
         <nav className="flex flex-col gap-1 border-t border-border px-3 py-2 lg:hidden">
-          {NAV_ITEMS.map((item) => (
+          {ALL_NAV_ITEMS.map((item) => (
             <Link
               key={item.to}
               to={item.to}

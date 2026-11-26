@@ -6,6 +6,7 @@ use App\Helpers\Response;
 use App\Middleware\JwtAuthMiddleware;
 use App\Middleware\PermissionMiddleware;
 use App\Models\UserModel;
+use App\Services\AuditLogService;
 use PDO;
 
 class UserController
@@ -38,7 +39,9 @@ class UserController
                 'b' => $data['branch_id'] ?? null, 'r' => $data['role_id'], 'n' => $data['name'], 'e' => $data['email'],
                 'p' => $data['phone'] ?? null, 'h' => password_hash($data['password'], PASSWORD_BCRYPT),
             ]);
-        Response::json(['id' => (int) $this->pdo->lastInsertId()], 201);
+        $newId = (int) $this->pdo->lastInsertId();
+        AuditLogService::record($this->pdo, (int) $claims['sub'], $claims['branch_id'] ?? null, 'user.create', 'users', $newId, ['email' => $data['email'], 'role_id' => $data['role_id']]);
+        Response::json(['id' => $newId], 201);
     }
 
     public function update(string $id): void
@@ -89,6 +92,7 @@ class UserController
             foreach (($data['permission_ids'] ?? []) as $pid) {
                 $this->pdo->prepare('INSERT INTO role_permissions (role_id, permission_id) VALUES (:r, :p)')->execute(['r' => $roleId, 'p' => $pid]);
             }
+            AuditLogService::record($this->pdo, (int) $claims['sub'], $claims['branch_id'] ?? null, 'role.set_permissions', 'roles', (int) $roleId, ['permission_ids' => $data['permission_ids'] ?? []]);
             $this->pdo->commit();
         } catch (\Throwable $e) {
             $this->pdo->rollBack();

@@ -5,6 +5,7 @@ namespace App\Controllers;
 use App\Helpers\Response;
 use App\Middleware\JwtAuthMiddleware;
 use App\Middleware\PermissionMiddleware;
+use App\Services\AuditLogService;
 use PDO;
 
 class SettingsController
@@ -42,6 +43,7 @@ class SettingsController
                 $this->pdo->prepare("UPDATE company SET {$sets} WHERE id = 1")->execute($companyData);
             }
         }
+        AuditLogService::record($this->pdo, (int) $claims['sub'], $claims['branch_id'] ?? null, 'settings.update', null, null, ['settings_changed' => array_keys($data['settings'] ?? []), 'company_changed' => array_keys($data['company'] ?? [])]);
         $this->index();
     }
 }

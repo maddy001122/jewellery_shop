@@ -3,6 +3,7 @@
 require_once __DIR__ . '/../vendor/autoload.php';
 require_once __DIR__ . '/../config/database.php';
 
+use App\Controllers\AuditLogController;
 use App\Controllers\AuthController;
 use App\Controllers\CashSessionController;
 use App\Controllers\CrudController;
@@ -21,6 +22,7 @@ use App\Controllers\RepairJobController;
 use App\Controllers\ReportsController;
 use App\Controllers\SalesReturnController;
 use App\Controllers\SettingsController;
+use App\Controllers\StockVerificationController;
 use App\Controllers\UserController;
 use App\Helpers\Response;
 use App\Helpers\Router;
@@ -52,6 +54,8 @@ $salesReturns = new SalesReturnController($pdo);
 $purchaseReturns = new PurchaseReturnController($pdo);
 $repairJobs = new RepairJobController($pdo);
 $reports = new ReportsController($pdo);
+$stockVerification = new StockVerificationController($pdo);
+$auditLogs = new AuditLogController($pdo);
 
 $suppliers = new CrudController($pdo, 'suppliers', ['name', 'contact_number', 'address', 'gstin', 'opening_balance', 'payment_terms', 'is_active'], 'suppliers.manage');
 $goldsmiths = new CrudController($pdo, 'goldsmiths', ['name', 'contact_number', 'address', 'specialization', 'is_active'], 'manufacturing.manage');
@@ -65,7 +69,6 @@ $expenses = new BranchScopedCrudController($pdo, 'expenses', ['category_id', 'am
 $otherIncome = new BranchScopedCrudController($pdo, 'other_income', ['category', 'amount', 'payment_mode', 'income_date', 'notes', 'created_by'], 'expenses.manage');
 $advances = new BranchScopedCrudController($pdo, 'customer_advances', ['customer_id', 'amount', 'balance_remaining', 'payment_mode', 'purpose', 'received_date', 'status', 'created_by'], 'advances.manage');
 $schemes = new BranchScopedCrudController($pdo, 'gold_savings_schemes', ['scheme_code', 'customer_id', 'monthly_installment', 'duration_months', 'bonus_benefit_description', 'start_date', 'maturity_date', 'status', 'total_paid'], 'advances.manage', 'id', 'SCH', 'scheme_code');
-$verificationSessions = new BranchScopedCrudController($pdo, 'stock_verification_sessions', ['session_date', 'status', 'created_by', 'approved_by', 'approved_at', 'notes'], 'inventory.manage_verification');
 
 $router = new Router();
 
@@ -146,7 +149,7 @@ foreach ([
 
 foreach ([
     ['expenses', $expenses], ['other-income', $otherIncome], ['advances', $advances],
-    ['savings-schemes', $schemes], ['stock-verifications', $verificationSessions],
+    ['savings-schemes', $schemes],
 ] as [$path, $controller]) {
     $router->get("/api/{$path}", fn() => $controller->index());
     $router->get("/api/{$path}/{id}", fn($id) => $controller->show($id));
@@ -184,6 +187,17 @@ $router->get('/api/reports/profit-loss', fn() => $reports->profitLoss());
 $router->get('/api/reports/metal-movement', fn() => $reports->metalMovement());
 $router->get('/api/reports/old-gold-exchange-report', fn() => $reports->oldGoldExchangeReport());
 $router->get('/api/reports/day-closing-report', fn() => $reports->dayClosingReport());
+
+$router->get('/api/stock-verifications', fn() => $stockVerification->index());
+$router->get('/api/stock-verifications/{id}', fn($id) => $stockVerification->show($id));
+$router->post('/api/stock-verifications', fn() => $stockVerification->store());
+$router->post('/api/stock-verifications/{id}/scan', fn($id) => $stockVerification->scan($id));
+$router->post('/api/stock-verifications/{id}/submit', fn($id) => $stockVerification->submit($id));
+$router->post('/api/stock-verifications/{id}/approve', fn($id) => $stockVerification->approve($id));
+$router->post('/api/stock-verifications/{id}/reject', fn($id) => $stockVerification->reject($id));
+
+$router->get('/api/audit-logs', fn() => $auditLogs->index());
+$router->get('/api/audit-logs/actions', fn() => $auditLogs->actions());
 
 $uri = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 $basePath = '/pos/jewellery-pos/backend/public';

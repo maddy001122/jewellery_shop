@@ -104,3 +104,18 @@ export const reportsApi = {
   oldGoldExchangeReport: (params) => apiClient.get('/reports/old-gold-exchange-report', { params }).then((r) => r.data),
   dayClosingReport: (params) => apiClient.get('/reports/day-closing-report', { params }).then((r) => r.data),
 };
+
+export const stockVerificationApi = {
+  list: list('/stock-verifications'),
+  get: getOne('/stock-verifications'),
+  create: create('/stock-verifications'),
+  scan: (id, data) => apiClient.post(`/stock-verifications/${id}/scan`, data).then((r) => r.data),
+  submit: (id) => apiClient.post(`/stock-verifications/${id}/submit`).then((r) => r.data),
+  approve: (id) => apiClient.post(`/stock-verifications/${id}/approve`).then((r) => r.data),
+  reject: (id, data) => apiClient.post(`/stock-verifications/${id}/reject`, data).then((r) => r.data),
+};
+
+export const auditLogApi = {
+  list: list('/audit-logs'),
+  actions: () => apiClient.get('/audit-logs/actions').then((r) => r.data),
+};

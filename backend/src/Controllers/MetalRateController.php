@@ -32,6 +32,7 @@ class MetalRateController
         PermissionMiddleware::require($claims, 'rates.manual_override');
         $data = json_decode(file_get_contents('php://input'), true) ?? [];
         $this->service->setManualRate((int) $data['purity_id'], (float) $data['rate_per_gram'], (int) $claims['sub']);
+        \App\Services\AuditLogService::record($this->pdo, (int) $claims['sub'], (int) $claims['branch_id'], 'metal_rate.manual_override', 'purities', (int) $data['purity_id'], ['rate_per_gram' => $data['rate_per_gram']]);
         Response::json($this->service->getAll());
     }
 
@@ -41,6 +42,7 @@ class MetalRateController
         PermissionMiddleware::require($claims, 'rates.manual_override');
         $data = json_decode(file_get_contents('php://input'), true) ?? [];
         $this->service->setMode((int) $data['purity_id'], $data['mode'], (int) $claims['sub']);
+        \App\Services\AuditLogService::record($this->pdo, (int) $claims['sub'], (int) $claims['branch_id'], 'metal_rate.set_mode', 'purities', (int) $data['purity_id'], ['mode' => $data['mode']]);
         Response::json($this->service->getAll());
     }
 

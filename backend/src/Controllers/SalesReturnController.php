@@ -5,6 +5,7 @@ namespace App\Controllers;
 use App\Helpers\Response;
 use App\Middleware\JwtAuthMiddleware;
 use App\Middleware\PermissionMiddleware;
+use App\Services\AuditLogService;
 use App\Services\CustomerLedgerService;
 use App\Services\PieceMovementService;
 use PDO;
@@ -104,6 +105,7 @@ class SalesReturnController
             $this->applyReturn((int) $id, (int) $claims['sub']);
             $this->pdo->prepare("UPDATE sales_returns SET approval_status = 'approved', approved_by = :u WHERE id = :id")
                 ->execute(['u' => $claims['sub'], 'id' => $id]);
+            AuditLogService::record($this->pdo, (int) $claims['sub'], (int) $ret['branch_id'], 'sales_return.approve_untraceable', 'sales_returns', (int) $id, ['return_no' => $ret['return_no']]);
             $this->pdo->commit();
         } catch (\Throwable $e) {
             $this->pdo->rollBack();

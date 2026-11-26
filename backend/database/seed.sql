@@ -46,7 +46,8 @@ INSERT INTO permissions (code, module, description) VALUES
  ('cash.close_day', 'cash', 'Close a cash session / day closing'),
  ('reports.view', 'reports', 'View reports'),
  ('reports.export', 'reports', 'Export reports to Excel'),
- ('expenses.manage', 'expenses', 'Record expenses/other income');
+ ('expenses.manage', 'expenses', 'Record expenses/other income'),
+ ('audit.view', 'audit', 'View the audit log');
 
 INSERT INTO role_permissions (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p WHERE r.code = 'super_admin';
@@ -82,7 +83,7 @@ WHERE r.code = 'inventory_staff' AND p.code IN (
 INSERT INTO role_permissions (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p
 WHERE r.code = 'accountant' AND p.code IN (
-  'customers.manage','suppliers.manage','expenses.manage','cash.close_day','reports.view','reports.export'
+  'customers.manage','suppliers.manage','expenses.manage','cash.close_day','reports.view','reports.export','audit.view'
 );
 
 -- default super admin — password: Admin@123

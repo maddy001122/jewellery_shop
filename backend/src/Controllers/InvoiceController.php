@@ -203,6 +203,7 @@ class InvoiceController
             }
             $this->pdo->prepare('UPDATE invoices SET status = \'cancelled\', cancelled_reason = :r, cancelled_by = :u, cancelled_at = NOW() WHERE id = :id')
                 ->execute(['r' => $data['reason'] ?? null, 'u' => $claims['sub'], 'id' => $id]);
+            \App\Services\AuditLogService::record($this->pdo, (int) $claims['sub'], (int) $invoice['branch_id'], 'invoice.cancel', 'invoices', (int) $id, ['reason' => $data['reason'] ?? null, 'grand_total' => $invoice['grand_total']]);
             $this->pdo->commit();
         } catch (\Throwable $e) {
             $this->pdo->rollBack();

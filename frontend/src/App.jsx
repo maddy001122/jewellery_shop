@@ -15,9 +15,11 @@ import Manufacturing from './pages/Manufacturing.jsx';
 import Returns from './pages/Returns.jsx';
 import Repairs from './pages/Repairs.jsx';
 import CashSession from './pages/CashSession.jsx';
+import StockVerification from './pages/StockVerification.jsx';
 import Reports from './pages/Reports.jsx';
 import Settings from './pages/Settings.jsx';
 import Users from './pages/Users.jsx';
+import AuditLog from './pages/AuditLog.jsx';
 
 function Protected({ children }) {
   return (
@@ -44,9 +46,11 @@ export default function App() {
       <Route path="/returns" element={<Protected><Returns /></Protected>} />
       <Route path="/repairs" element={<Protected><Repairs /></Protected>} />
       <Route path="/cash-session" element={<Protected><CashSession /></Protected>} />
+      <Route path="/stock-verification" element={<Protected><StockVerification /></Protected>} />
       <Route path="/reports" element={<Protected><Reports /></Protected>} />
       <Route path="/settings" element={<Protected><Settings /></Protected>} />
       <Route path="/users" element={<Protected><Users /></Protected>} />
+      <Route path="/audit-log" element={<Protected><AuditLog /></Protected>} />
     </Routes>
   );
 }
