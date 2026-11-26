@@ -16,6 +16,8 @@ const NAV_ITEMS = [
   { to: '/purchases', key: 'purchases' },
   { to: '/old-gold-exchange', key: 'old_gold_exchange' },
   { to: '/manufacturing', key: 'manufacturing' },
+  { to: '/returns', key: 'returns' },
+  { to: '/repairs', key: 'repairs' },
   { to: '/cash-session', key: 'cash_session' },
   { to: '/reports', key: 'reports' },
   { to: '/settings', key: 'settings' },

@@ -12,6 +12,8 @@ import Suppliers from './pages/Suppliers.jsx';
 import Purchases from './pages/Purchases.jsx';
 import OldGoldExchange from './pages/OldGoldExchange.jsx';
 import Manufacturing from './pages/Manufacturing.jsx';
+import Returns from './pages/Returns.jsx';
+import Repairs from './pages/Repairs.jsx';
 import CashSession from './pages/CashSession.jsx';
 import Reports from './pages/Reports.jsx';
 import Settings from './pages/Settings.jsx';
@@ -39,6 +41,8 @@ export default function App() {
       <Route path="/purchases" element={<Protected><Purchases /></Protected>} />
       <Route path="/old-gold-exchange" element={<Protected><OldGoldExchange /></Protected>} />
       <Route path="/manufacturing" element={<Protected><Manufacturing /></Protected>} />
+      <Route path="/returns" element={<Protected><Returns /></Protected>} />
+      <Route path="/repairs" element={<Protected><Repairs /></Protected>} />
       <Route path="/cash-session" element={<Protected><CashSession /></Protected>} />
       <Route path="/reports" element={<Protected><Reports /></Protected>} />
       <Route path="/settings" element={<Protected><Settings /></Protected>} />

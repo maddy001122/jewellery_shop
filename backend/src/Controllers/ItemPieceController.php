@@ -19,6 +19,7 @@ class ItemPieceController
         $claims = JwtAuthMiddleware::authenticate();
         $branchId = $this->resolveBranchId($claims);
         $itemId = $_GET['item_id'] ?? null;
+        $supplierId = $_GET['supplier_id'] ?? null;
         $status = $_GET['status'] ?? 'in_stock';
         $search = $_GET['search'] ?? null;
         $page = max(1, (int) ($_GET['page'] ?? 1));
@@ -27,6 +28,7 @@ class ItemPieceController
         $where = ['ip.branch_id = :branch'];
         $params = ['branch' => $branchId];
         if ($itemId) { $where[] = 'ip.item_id = :item'; $params['item'] = $itemId; }
+        if ($supplierId) { $where[] = 'ip.supplier_id = :supplier'; $params['supplier'] = $supplierId; }
         if ($status) { $where[] = 'ip.status = :status'; $params['status'] = $status; }
         if ($search) { $where[] = '(ip.barcode LIKE :s1 OR ip.huid LIKE :s2)'; $params['s1'] = $params['s2'] = "%{$search}%"; }
         $whereSql = 'WHERE ' . implode(' AND ', $where);

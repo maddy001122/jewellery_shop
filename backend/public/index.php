@@ -16,6 +16,10 @@ use App\Controllers\ManufacturingController;
 use App\Controllers\MetalRateController;
 use App\Controllers\OldGoldExchangeController;
 use App\Controllers\PurchaseController;
+use App\Controllers\PurchaseReturnController;
+use App\Controllers\RepairJobController;
+use App\Controllers\ReportsController;
+use App\Controllers\SalesReturnController;
 use App\Controllers\SettingsController;
 use App\Controllers\UserController;
 use App\Helpers\Response;
@@ -44,6 +48,10 @@ $cash = new CashSessionController($pdo);
 $dashboard = new DashboardController($pdo);
 $settings = new SettingsController($pdo);
 $users = new UserController($pdo);
+$salesReturns = new SalesReturnController($pdo);
+$purchaseReturns = new PurchaseReturnController($pdo);
+$repairJobs = new RepairJobController($pdo);
+$reports = new ReportsController($pdo);
 
 $suppliers = new CrudController($pdo, 'suppliers', ['name', 'contact_number', 'address', 'gstin', 'opening_balance', 'payment_terms', 'is_active'], 'suppliers.manage');
 $goldsmiths = new CrudController($pdo, 'goldsmiths', ['name', 'contact_number', 'address', 'specialization', 'is_active'], 'manufacturing.manage');
@@ -56,7 +64,6 @@ $expenseCategories = new CrudController($pdo, 'expense_categories', ['name', 'is
 $expenses = new BranchScopedCrudController($pdo, 'expenses', ['category_id', 'amount', 'payment_mode', 'expense_date', 'notes', 'attachment_path', 'created_by'], 'expenses.manage');
 $otherIncome = new BranchScopedCrudController($pdo, 'other_income', ['category', 'amount', 'payment_mode', 'income_date', 'notes', 'created_by'], 'expenses.manage');
 $advances = new BranchScopedCrudController($pdo, 'customer_advances', ['customer_id', 'amount', 'balance_remaining', 'payment_mode', 'purpose', 'received_date', 'status', 'created_by'], 'advances.manage');
-$repairJobs = new BranchScopedCrudController($pdo, 'repair_jobs', ['job_no', 'customer_id', 'item_description', 'received_weight', 'metal_type_id', 'purity_id', 'repair_type', 'goldsmith_id', 'job_charges', 'expected_delivery_date', 'status', 'delivered_weight', 'delivered_date', 'payment_status', 'created_by'], 'repairs.manage', 'id', 'JOB', 'job_no');
 $schemes = new BranchScopedCrudController($pdo, 'gold_savings_schemes', ['scheme_code', 'customer_id', 'monthly_installment', 'duration_months', 'bonus_benefit_description', 'start_date', 'maturity_date', 'status', 'total_paid'], 'advances.manage', 'id', 'SCH', 'scheme_code');
 $verificationSessions = new BranchScopedCrudController($pdo, 'stock_verification_sessions', ['session_date', 'status', 'created_by', 'approved_by', 'approved_at', 'notes'], 'inventory.manage_verification');
 
@@ -139,7 +146,7 @@ foreach ([
 
 foreach ([
     ['expenses', $expenses], ['other-income', $otherIncome], ['advances', $advances],
-    ['repair-jobs', $repairJobs], ['savings-schemes', $schemes], ['stock-verifications', $verificationSessions],
+    ['savings-schemes', $schemes], ['stock-verifications', $verificationSessions],
 ] as [$path, $controller]) {
     $router->get("/api/{$path}", fn() => $controller->index());
     $router->get("/api/{$path}/{id}", fn($id) => $controller->show($id));
@@ -147,6 +154,36 @@ foreach ([
     $router->put("/api/{$path}/{id}", fn($id) => $controller->update($id));
     $router->delete("/api/{$path}/{id}", fn($id) => $controller->destroy($id));
 }
+
+$router->get('/api/sales-returns', fn() => $salesReturns->index());
+$router->get('/api/sales-returns/{id}', fn($id) => $salesReturns->show($id));
+$router->post('/api/sales-returns', fn() => $salesReturns->store());
+$router->post('/api/sales-returns/{id}/approve', fn($id) => $salesReturns->approve($id));
+
+$router->get('/api/purchase-returns', fn() => $purchaseReturns->index());
+$router->get('/api/purchase-returns/{id}', fn($id) => $purchaseReturns->show($id));
+$router->post('/api/purchase-returns', fn() => $purchaseReturns->store());
+
+$router->get('/api/repair-jobs', fn() => $repairJobs->index());
+$router->get('/api/repair-jobs/{id}', fn($id) => $repairJobs->show($id));
+$router->post('/api/repair-jobs', fn() => $repairJobs->store());
+$router->put('/api/repair-jobs/{id}/status', fn($id) => $repairJobs->updateStatus($id));
+$router->post('/api/repair-jobs/{id}/payment', fn($id) => $repairJobs->recordPayment($id));
+
+$router->get('/api/reports/sales-summary', fn() => $reports->salesSummary());
+$router->get('/api/reports/item-wise-sales', fn() => $reports->itemWiseSales());
+$router->get('/api/reports/metal-wise-sales', fn() => $reports->metalWiseSales());
+$router->get('/api/reports/purity-wise-sales', fn() => $reports->purityWiseSales());
+$router->get('/api/reports/stock-valuation', fn() => $reports->stockValuation());
+$router->get('/api/reports/low-stock', fn() => $reports->lowStock());
+$router->get('/api/reports/customer-outstanding', fn() => $reports->customerOutstanding());
+$router->get('/api/reports/supplier-outstanding', fn() => $reports->supplierOutstanding());
+$router->get('/api/reports/expense-report', fn() => $reports->expenseReport());
+$router->get('/api/reports/income-report', fn() => $reports->incomeReport());
+$router->get('/api/reports/profit-loss', fn() => $reports->profitLoss());
+$router->get('/api/reports/metal-movement', fn() => $reports->metalMovement());
+$router->get('/api/reports/old-gold-exchange-report', fn() => $reports->oldGoldExchangeReport());
+$router->get('/api/reports/day-closing-report', fn() => $reports->dayClosingReport());
 
 $uri = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 $basePath = '/pos/jewellery-pos/backend/public';

@@ -68,4 +68,39 @@ export const usersApi = {
 export const expensesApi = { list: list('/expenses'), create: create('/expenses') };
 export const expenseCategoriesApi = { list: list('/expense-categories') };
 export const advancesApi = { list: list('/advances'), create: create('/advances') };
-export const repairJobsApi = { list: list('/repair-jobs'), create: create('/repair-jobs'), update: update('/repair-jobs') };
+export const repairJobsApi = {
+  list: list('/repair-jobs'),
+  get: getOne('/repair-jobs'),
+  create: create('/repair-jobs'),
+  updateStatus: (id, data) => apiClient.put(`/repair-jobs/${id}/status`, data).then((r) => r.data),
+  recordPayment: (id, data) => apiClient.post(`/repair-jobs/${id}/payment`, data).then((r) => r.data),
+};
+
+export const salesReturnsApi = {
+  list: list('/sales-returns'),
+  get: getOne('/sales-returns'),
+  create: create('/sales-returns'),
+  approve: (id) => apiClient.post(`/sales-returns/${id}/approve`).then((r) => r.data),
+};
+export const purchaseReturnsApi = {
+  list: list('/purchase-returns'),
+  get: getOne('/purchase-returns'),
+  create: create('/purchase-returns'),
+};
+
+export const reportsApi = {
+  salesSummary: (params) => apiClient.get('/reports/sales-summary', { params }).then((r) => r.data),
+  itemWiseSales: (params) => apiClient.get('/reports/item-wise-sales', { params }).then((r) => r.data),
+  metalWiseSales: (params) => apiClient.get('/reports/metal-wise-sales', { params }).then((r) => r.data),
+  purityWiseSales: (params) => apiClient.get('/reports/purity-wise-sales', { params }).then((r) => r.data),
+  stockValuation: (params) => apiClient.get('/reports/stock-valuation', { params }).then((r) => r.data),
+  lowStock: (params) => apiClient.get('/reports/low-stock', { params }).then((r) => r.data),
+  customerOutstanding: () => apiClient.get('/reports/customer-outstanding').then((r) => r.data),
+  supplierOutstanding: () => apiClient.get('/reports/supplier-outstanding').then((r) => r.data),
+  expenseReport: (params) => apiClient.get('/reports/expense-report', { params }).then((r) => r.data),
+  incomeReport: (params) => apiClient.get('/reports/income-report', { params }).then((r) => r.data),
+  profitLoss: (params) => apiClient.get('/reports/profit-loss', { params }).then((r) => r.data),
+  metalMovement: (params) => apiClient.get('/reports/metal-movement', { params }).then((r) => r.data),
+  oldGoldExchangeReport: (params) => apiClient.get('/reports/old-gold-exchange-report', { params }).then((r) => r.data),
+  dayClosingReport: (params) => apiClient.get('/reports/day-closing-report', { params }).then((r) => r.data),
+};

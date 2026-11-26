@@ -18,7 +18,7 @@ class PieceMovementService
 {
     private const ALLOWED_TRANSITIONS = [
         // 'from_status' => ['to_status', ...]
-        'in_stock' => ['sold', 'reserved', 'in_repair', 'scrapped'],
+        'in_stock' => ['sold', 'reserved', 'in_repair', 'scrapped', 'returned'],
         'reserved' => ['sold', 'in_stock'],
         'sold' => ['in_stock'], // sales return only
         'in_repair' => ['in_stock', 'scrapped'],

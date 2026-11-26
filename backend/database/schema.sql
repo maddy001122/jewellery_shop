@@ -299,7 +299,7 @@ CREATE TABLE IF NOT EXISTS item_pieces (
 CREATE TABLE IF NOT EXISTS piece_movements (
   id BIGINT PRIMARY KEY AUTO_INCREMENT,
   piece_id BIGINT NOT NULL,
-  movement_type ENUM('purchased_in','manufactured_in','old_gold_converted_in','sold_out','sales_return_in','sent_to_repair','received_from_repair','goldsmith_issue_out','goldsmith_receive_in','damaged_out','scrapped_out','verification_adjust') NOT NULL,
+  movement_type ENUM('purchased_in','manufactured_in','old_gold_converted_in','sold_out','sales_return_in','purchase_return_out','sent_to_repair','received_from_repair','goldsmith_issue_out','goldsmith_receive_in','damaged_out','scrapped_out','verification_adjust') NOT NULL,
   from_status VARCHAR(20) NULL,
   to_status VARCHAR(20) NOT NULL,
   from_bucket VARCHAR(20) NULL,
