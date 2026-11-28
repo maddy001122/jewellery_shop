@@ -28,6 +28,7 @@ use App\Controllers\UserController;
 use App\Helpers\Response;
 use App\Helpers\Router;
 use App\Middleware\CorsMiddleware;
+use App\Services\DatabaseInstaller;
 use App\Services\MetalRateService;
 use App\Services\OldGoldExchangeService;
 use App\Services\RawMetalLedgerService;
@@ -74,7 +75,17 @@ $schemes = new BranchScopedCrudController($pdo, 'gold_savings_schemes', ['scheme
 
 $router = new Router();
 
-$router->post('/api/auth/login', fn() => $auth->login());
+$router->get('/api/health', function () use ($pdo) {
+    $init = DatabaseInstaller::ensureInstalled($pdo);
+    Response::json(['status' => 'ok', 'db' => $init]);
+});
+
+$router->post('/api/auth/login', function () use ($auth, $pdo) {
+    if (!DatabaseInstaller::isInitialized($pdo)) {
+        DatabaseInstaller::ensureInstalled($pdo);
+    }
+    $auth->login();
+});
 $router->get('/api/auth/me', fn() => $auth->me());
 
 $router->get('/api/items', fn() => $items->index());
