@@ -2,6 +2,7 @@
 
 namespace App\Controllers;
 
+use App\Helpers\Paginator;
 use App\Helpers\Response;
 use App\Middleware\JwtAuthMiddleware;
 use App\Middleware\PermissionMiddleware;
@@ -24,9 +25,29 @@ class SalesReturnController
     {
         $claims = JwtAuthMiddleware::authenticate();
         $branchId = $_GET['branch_id'] ?? $claims['branch_id'];
-        $stmt = $this->pdo->prepare('SELECT * FROM sales_returns WHERE branch_id = :b ORDER BY id DESC LIMIT 200');
-        $stmt->execute(['b' => $branchId]);
-        Response::json($stmt->fetchAll());
+        $status = $_GET['approval_status'] ?? null;
+        $search = trim((string) ($_GET['search'] ?? ''));
+
+        $where = ['sr.branch_id = :b'];
+        $params = ['b' => $branchId];
+        if ($status && $status !== 'all') {
+            $where[] = 'sr.approval_status = :st';
+            $params['st'] = $status;
+        }
+        if ($search !== '') {
+            $where[] = '(sr.return_no LIKE :s1 OR sr.reason LIKE :s2 OR inv.invoice_number LIKE :s3 OR c.name LIKE :s4)';
+            $params['s1'] = $params['s2'] = $params['s3'] = $params['s4'] = "%{$search}%";
+        }
+        $whereSql = 'WHERE ' . implode(' AND ', $where);
+        $joins = 'FROM sales_returns sr LEFT JOIN invoices inv ON inv.id = sr.original_invoice_id LEFT JOIN customers c ON c.id = sr.customer_id';
+
+        Response::json(Paginator::paginate(
+            $this->pdo,
+            "SELECT COUNT(*) {$joins} {$whereSql}",
+            "SELECT sr.*, inv.invoice_number AS original_invoice_number, c.name AS customer_name {$joins} {$whereSql} ORDER BY sr.id DESC",
+            $params,
+            10
+        ));
     }
 
     public function show(string $id): void

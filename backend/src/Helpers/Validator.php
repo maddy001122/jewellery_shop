@@ -7,7 +7,14 @@ class Validator
     public static function isValidPhone(?string $v): bool
     {
         if ($v === null || $v === '') return true;
-        return (bool) preg_match('/^[0-9]{10}$/', $v);
+        $digits = preg_replace('/[\s\-+]/', '', $v);
+        return (bool) preg_match('/^[0-9]{10}$/', $digits);
+    }
+
+    public static function isValidEmail(?string $v): bool
+    {
+        if ($v === null || $v === '') return true;
+        return filter_var(trim($v), FILTER_VALIDATE_EMAIL) !== false;
     }
 
     public static function isValidPincode(?string $v): bool

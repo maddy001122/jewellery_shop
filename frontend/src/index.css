@@ -9,21 +9,60 @@
   color-scheme: dark;
 }
 
-body {
-  @apply bg-surface-alt text-ink antialiased;
-  font-family: 'Inter', 'Segoe UI', sans-serif;
+@layer base {
+  body {
+    @apply bg-surface-alt text-ink antialiased selection:bg-gold/20 selection:text-ink overflow-x-clip;
+    font-family: 'Inter', 'Segoe UI', sans-serif;
+  }
+
+  input:not([type='checkbox']):not([type='radio']),
+  select,
+  textarea {
+    @apply bg-surface text-ink border-border placeholder:text-ink-soft/60 focus:border-gold focus:outline-none focus:ring-2 focus:ring-gold/15 transition-shadow;
+  }
+}
+
+@layer components {
+  .form-label {
+    @apply block text-xs font-semibold uppercase tracking-wider text-ink-soft mb-1.5;
+  }
+  .form-input {
+    @apply w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-soft/60 focus:border-gold focus:outline-none focus:ring-2 focus:ring-gold/15 disabled:opacity-60 disabled:cursor-not-allowed;
+  }
+  .table-wrap {
+    @apply w-full overflow-x-auto;
+  }
+  .data-table {
+    @apply w-full text-sm border-collapse;
+  }
+  .data-table thead th {
+    @apply px-3 py-2.5 text-xs font-semibold uppercase tracking-wider text-ink-soft border-b border-border whitespace-nowrap align-middle;
+  }
+  .data-table thead th:not(.text-right):not(.text-center) {
+    @apply text-left;
+  }
+  .data-table tbody tr {
+    @apply border-b border-border/60 last:border-b-0 transition-colors hover:bg-surface-alt/60;
+  }
+  .data-table tbody td {
+    @apply px-3 py-2.5 align-middle;
+  }
 }
 
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
 }
 ::-webkit-scrollbar-thumb {
-  @apply bg-border rounded-full;
+  @apply bg-border rounded-full hover:bg-ink-soft/40;
 }
 
 @media print {
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
   body.has-print-modal #root {
-    display: none;
+    display: none !important;
   }
 }

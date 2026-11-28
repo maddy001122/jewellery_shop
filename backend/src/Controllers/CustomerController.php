@@ -16,16 +16,16 @@ class CustomerController
 
     public function __construct(private PDO $pdo)
     {
-        $this->model = new SimpleCrudModel($pdo, 'customers', $this->columns);
+        $this->model = new SimpleCrudModel($pdo, 'customers', $this->columns, 'id DESC');
     }
 
     public function index(): void
     {
         JwtAuthMiddleware::authenticate();
-        $page = (int) ($_GET['page'] ?? 1);
-        $limit = (int) ($_GET['limit'] ?? 20);
-        $search = $_GET['search'] ?? null;
-        $result = $this->model->paginate([], $page, $limit, $search, ['name', 'mobile']);
+        $page = max(1, (int) ($_GET['page'] ?? 1));
+        $limit = max(1, min(500, (int) ($_GET['limit'] ?? 10)));
+        $search = isset($_GET['search']) ? trim((string) $_GET['search']) : null;
+        $result = $this->model->paginate([], $page, $limit, $search, ['name', 'mobile', 'city']);
         if (!empty($result['data'])) {
             $ids = array_column($result['data'], 'id');
             $placeholders = implode(',', array_fill(0, count($ids), '?'));
@@ -61,6 +61,11 @@ class CustomerController
         $claims = JwtAuthMiddleware::authenticate();
         PermissionMiddleware::require($claims, 'customers.manage');
         $data = json_decode(file_get_contents('php://input'), true) ?? [];
+        foreach (['alt_mobile', 'address', 'city', 'state_code', 'gstin', 'dob', 'anniversary_date', 'notes'] as $nullable) {
+            if (array_key_exists($nullable, $data) && $data[$nullable] === '') {
+                $data[$nullable] = null;
+            }
+        }
         $this->validate($data, null);
         $id = $this->model->create($data);
         Response::json($this->model->find($id), 201);
@@ -71,9 +76,26 @@ class CustomerController
         $claims = JwtAuthMiddleware::authenticate();
         PermissionMiddleware::require($claims, 'customers.manage');
         $data = json_decode(file_get_contents('php://input'), true) ?? [];
+        foreach (['alt_mobile', 'address', 'city', 'state_code', 'gstin', 'dob', 'anniversary_date', 'notes'] as $nullable) {
+            if (array_key_exists($nullable, $data) && $data[$nullable] === '') {
+                $data[$nullable] = null;
+            }
+        }
         $this->validate($data, (int) $id);
         $this->model->update((int) $id, $data);
         Response::json($this->model->find((int) $id));
+    }
+
+    public function destroy(string $id): void
+    {
+        $claims = JwtAuthMiddleware::authenticate();
+        PermissionMiddleware::require($claims, 'customers.manage');
+        try {
+            $this->model->delete((int) $id);
+            Response::json(['success' => true]);
+        } catch (\PDOException $e) {
+            Response::error('Cannot delete customer with linked invoices, repairs, or old gold exchanges.', 422);
+        }
     }
 
     private function validate(array $data, ?int $excludeId): void

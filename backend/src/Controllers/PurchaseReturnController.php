@@ -2,6 +2,7 @@
 
 namespace App\Controllers;
 
+use App\Helpers\Paginator;
 use App\Helpers\Response;
 use App\Middleware\JwtAuthMiddleware;
 use App\Middleware\PermissionMiddleware;
@@ -18,9 +19,24 @@ class PurchaseReturnController
     {
         $claims = JwtAuthMiddleware::authenticate();
         $branchId = $_GET['branch_id'] ?? $claims['branch_id'];
-        $stmt = $this->pdo->prepare('SELECT * FROM purchase_returns WHERE branch_id = :b ORDER BY id DESC LIMIT 200');
-        $stmt->execute(['b' => $branchId]);
-        Response::json($stmt->fetchAll());
+        $search = trim((string) ($_GET['search'] ?? ''));
+
+        $where = ['pr.branch_id = :b'];
+        $params = ['b' => $branchId];
+        if ($search !== '') {
+            $where[] = '(pr.return_no LIKE :s1 OR pr.reason LIKE :s2 OR s.name LIKE :s3)';
+            $params['s1'] = $params['s2'] = $params['s3'] = "%{$search}%";
+        }
+        $whereSql = 'WHERE ' . implode(' AND ', $where);
+        $joins = 'FROM purchase_returns pr LEFT JOIN suppliers s ON s.id = pr.supplier_id';
+
+        Response::json(Paginator::paginate(
+            $this->pdo,
+            "SELECT COUNT(*) {$joins} {$whereSql}",
+            "SELECT pr.*, s.name AS supplier_name {$joins} {$whereSql} ORDER BY pr.id DESC",
+            $params,
+            10
+        ));
     }
 
     public function show(string $id): void

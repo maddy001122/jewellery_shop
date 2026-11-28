@@ -21,7 +21,7 @@ class SimpleCrudModel
         return $stmt->fetchAll();
     }
 
-    public function paginate(array $where = [], int $page = 1, int $limit = 20, ?string $search = null, array $searchColumns = []): array
+    public function paginate(array $where = [], int $page = 1, int $limit = 10, ?string $search = null, array $searchColumns = []): array
     {
         [$clause, $params] = $this->buildWhere($where);
 
@@ -39,7 +39,7 @@ class SimpleCrudModel
         $total = (int) $countStmt->fetchColumn();
 
         $page = max(1, $page);
-        $limit = max(1, $limit);
+        $limit = max(1, min(500, $limit));
         $offset = ($page - 1) * $limit;
 
         $stmt = $this->pdo->prepare("SELECT * FROM {$this->table} {$clause} ORDER BY {$this->orderBy} LIMIT {$limit} OFFSET {$offset}");
@@ -50,7 +50,7 @@ class SimpleCrudModel
             'total' => $total,
             'page' => $page,
             'limit' => $limit,
-            'total_pages' => (int) ceil($total / $limit),
+            'total_pages' => max(1, (int) ceil($total / $limit)),
         ];
     }
 

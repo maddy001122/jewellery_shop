@@ -5,6 +5,7 @@ require_once __DIR__ . '/../config/database.php';
 
 use App\Controllers\AuditLogController;
 use App\Controllers\AuthController;
+use App\Controllers\BarcodeLabelController;
 use App\Controllers\CashSessionController;
 use App\Controllers\CrudController;
 use App\Controllers\BranchScopedCrudController;
@@ -56,19 +57,20 @@ $repairJobs = new RepairJobController($pdo);
 $reports = new ReportsController($pdo);
 $stockVerification = new StockVerificationController($pdo);
 $auditLogs = new AuditLogController($pdo);
+$barcodeLabels = new BarcodeLabelController($pdo);
 
-$suppliers = new CrudController($pdo, 'suppliers', ['name', 'contact_number', 'address', 'gstin', 'opening_balance', 'payment_terms', 'is_active'], 'suppliers.manage');
-$goldsmiths = new CrudController($pdo, 'goldsmiths', ['name', 'contact_number', 'address', 'specialization', 'is_active'], 'manufacturing.manage');
+$suppliers = new CrudController($pdo, 'suppliers', ['name', 'contact_number', 'address', 'gstin', 'opening_balance', 'payment_terms', 'is_active'], 'suppliers.manage', null, 'id DESC', ['name', 'contact_number', 'gstin', 'payment_terms']);
+$goldsmiths = new CrudController($pdo, 'goldsmiths', ['name', 'contact_number', 'address', 'specialization', 'is_active'], 'manufacturing.manage', null, 'id DESC', ['name', 'contact_number', 'specialization']);
 $categories = new CrudController($pdo, 'categories', ['parent_id', 'name', 'metal_type_id', 'is_active'], 'catalog.manage_items');
-$purities = new CrudController($pdo, 'purities', ['metal_type_id', 'karat_label', 'fineness_permille', 'is_active', 'sort_order'], 'catalog.manage_items');
-$metalTypes = new CrudController($pdo, 'metal_types', ['code', 'name', 'is_preciousmetal_by_weight'], 'catalog.manage_items');
-$taxCodes = new CrudController($pdo, 'tax_codes', ['code', 'name', 'hsn_code', 'cgst_rate', 'sgst_rate', 'igst_rate', 'is_default', 'is_active'], 'settings.manage');
-$branches = new CrudController($pdo, 'branches', ['code', 'name', 'address', 'state_code', 'phone', 'invoice_prefix', 'is_active'], 'settings.manage');
+$purities = new CrudController($pdo, 'purities', ['metal_type_id', 'karat_label', 'fineness_permille', 'is_active', 'sort_order'], 'catalog.manage_items', null, 'sort_order, id', ['karat_label']);
+$metalTypes = new CrudController($pdo, 'metal_types', ['code', 'name', 'is_preciousmetal_by_weight'], 'catalog.manage_items', null, 'id', ['name', 'code']);
+$taxCodes = new CrudController($pdo, 'tax_codes', ['code', 'name', 'hsn_code', 'cgst_rate', 'sgst_rate', 'igst_rate', 'is_default', 'is_active'], 'settings.manage', null, 'id', ['name', 'code', 'hsn_code']);
+$branches = new CrudController($pdo, 'branches', ['code', 'name', 'address', 'state_code', 'phone', 'invoice_prefix', 'is_active'], 'settings.manage', null, 'id', ['name', 'code']);
 $expenseCategories = new CrudController($pdo, 'expense_categories', ['name', 'is_active'], 'expenses.manage');
-$expenses = new BranchScopedCrudController($pdo, 'expenses', ['category_id', 'amount', 'payment_mode', 'expense_date', 'notes', 'attachment_path', 'created_by'], 'expenses.manage');
-$otherIncome = new BranchScopedCrudController($pdo, 'other_income', ['category', 'amount', 'payment_mode', 'income_date', 'notes', 'created_by'], 'expenses.manage');
-$advances = new BranchScopedCrudController($pdo, 'customer_advances', ['customer_id', 'amount', 'balance_remaining', 'payment_mode', 'purpose', 'received_date', 'status', 'created_by'], 'advances.manage');
-$schemes = new BranchScopedCrudController($pdo, 'gold_savings_schemes', ['scheme_code', 'customer_id', 'monthly_installment', 'duration_months', 'bonus_benefit_description', 'start_date', 'maturity_date', 'status', 'total_paid'], 'advances.manage', 'id', 'SCH', 'scheme_code');
+$expenses = new BranchScopedCrudController($pdo, 'expenses', ['category_id', 'amount', 'payment_mode', 'expense_date', 'notes', 'attachment_path', 'created_by'], 'expenses.manage', 'id DESC', null, 'code', [], null, ['notes', 'payment_mode']);
+$otherIncome = new BranchScopedCrudController($pdo, 'other_income', ['category', 'amount', 'payment_mode', 'income_date', 'notes', 'created_by'], 'expenses.manage', 'id DESC', null, 'code', [], null, ['category', 'notes']);
+$advances = new BranchScopedCrudController($pdo, 'customer_advances', ['customer_id', 'amount', 'balance_remaining', 'payment_mode', 'purpose', 'received_date', 'status', 'created_by'], 'advances.manage', 'id DESC', null, 'code', [], null, ['purpose', 'payment_mode']);
+$schemes = new BranchScopedCrudController($pdo, 'gold_savings_schemes', ['scheme_code', 'customer_id', 'monthly_installment', 'duration_months', 'bonus_benefit_description', 'start_date', 'maturity_date', 'status', 'total_paid'], 'advances.manage', 'id', 'SCH', 'scheme_code', [], null, ['scheme_code', 'bonus_benefit_description']);
 
 $router = new Router();
 
@@ -94,6 +96,8 @@ $router->get('/api/metal-rates/history', fn() => $rates->history());
 
 $router->get('/api/invoices', fn() => $invoices->index());
 $router->get('/api/invoices/{id}', fn($id) => $invoices->show($id));
+$router->put('/api/invoices/{id}', fn($id) => $invoices->update($id));
+$router->delete('/api/invoices/{id}', fn($id) => $invoices->destroy($id));
 $router->post('/api/invoices/calculate', fn() => $invoices->calculate());
 $router->post('/api/invoices/hold', fn() => $invoices->hold());
 $router->delete('/api/invoices/{id}/hold', fn($id) => $invoices->discardHold($id));
@@ -108,6 +112,7 @@ $router->get('/api/customers', fn() => $customers->index());
 $router->get('/api/customers/{id}', fn($id) => $customers->show($id));
 $router->post('/api/customers', fn() => $customers->store());
 $router->put('/api/customers/{id}', fn($id) => $customers->update($id));
+$router->delete('/api/customers/{id}', fn($id) => $customers->destroy($id));
 
 $router->get('/api/purchases', fn() => $purchases->index());
 $router->get('/api/purchases/{id}', fn($id) => $purchases->show($id));
@@ -131,6 +136,7 @@ $router->put('/api/settings', fn() => $settings->update());
 $router->get('/api/users', fn() => $users->index());
 $router->post('/api/users', fn() => $users->store());
 $router->put('/api/users/{id}', fn($id) => $users->update($id));
+$router->delete('/api/users/{id}', fn($id) => $users->destroy($id));
 $router->get('/api/roles', fn() => $users->roles());
 $router->get('/api/permissions', fn() => $users->permissions());
 $router->get('/api/roles/{id}/permissions', fn($id) => $users->rolePermissions($id));
@@ -198,6 +204,10 @@ $router->post('/api/stock-verifications/{id}/reject', fn($id) => $stockVerificat
 
 $router->get('/api/audit-logs', fn() => $auditLogs->index());
 $router->get('/api/audit-logs/actions', fn() => $auditLogs->actions());
+
+$router->get('/api/barcode-labels/summary', fn() => $barcodeLabels->summary());
+$router->post('/api/barcode-labels/mark-printed', fn() => $barcodeLabels->markPrinted());
+$router->post('/api/barcode-labels/regenerate-stuck', fn() => $barcodeLabels->regenerateStuck());
 
 $uri = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 $basePath = '/pos/jewellery-pos/backend/public';

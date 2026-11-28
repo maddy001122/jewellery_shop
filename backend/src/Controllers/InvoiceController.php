@@ -9,7 +9,9 @@ use App\Services\BillingCalculationService;
 use App\Services\CustomerLedgerService;
 use App\Services\InvoiceNumberService;
 use App\Services\MetalRateService;
+use App\Services\OldGoldExchangeService;
 use App\Services\PieceMovementService;
+use App\Services\RawMetalLedgerService;
 use App\Services\SettingsService;
 use PDO;
 
@@ -22,8 +24,12 @@ class InvoiceController
     {
         JwtAuthMiddleware::authenticate();
         $data = json_decode(file_get_contents('php://input'), true) ?? [];
-        [$preparedLines, $billOptions] = $this->prepareLinesAndOptions($data);
-        Response::json(BillingCalculationService::calculate($preparedLines, $billOptions));
+        try {
+            [$preparedLines, $billOptions] = $this->prepareLinesAndOptions($data);
+            Response::json(BillingCalculationService::calculate($preparedLines, $billOptions));
+        } catch (\Throwable $e) {
+            Response::error($e->getMessage(), 422);
+        }
     }
 
     /** Save/replace a held draft. Reserves the pieces (so another cashier can't sell them) without finalizing anything. */
@@ -86,8 +92,12 @@ class InvoiceController
         $data = json_decode(file_get_contents('php://input'), true) ?? [];
 
         $branchId = (int) ($data['branch_id'] ?? $claims['branch_id']);
-        [$preparedLines, $billOptions] = $this->prepareLinesAndOptions($data);
-        $calc = BillingCalculationService::calculate($preparedLines, $billOptions);
+        try {
+            [$preparedLines, $billOptions] = $this->prepareLinesAndOptions($data);
+            $calc = BillingCalculationService::calculate($preparedLines, $billOptions);
+        } catch (\Throwable $e) {
+            Response::error($e->getMessage(), 422);
+        }
 
         $pieceService = new PieceMovementService($this->pdo);
         $numberService = new InvoiceNumberService($this->pdo);
@@ -101,7 +111,20 @@ class InvoiceController
 
             $payments = $data['payments'] ?? [];
             $paidAmount = round(array_sum(array_column($payments, 'amount')), 2);
+            $oldGoldExchangeId = !empty($data['old_gold_exchange_id']) ? (int) $data['old_gold_exchange_id'] : null;
             $oldGoldAdjustment = (float) ($data['old_gold_adjustment_amount'] ?? 0);
+
+            if (!empty($data['inline_old_gold']) && is_array($data['inline_old_gold']) && (float) ($data['inline_old_gold']['gross_weight'] ?? 0) > 0) {
+                $ogeService = new OldGoldExchangeService($this->pdo, $this->rates, new RawMetalLedgerService($this->pdo));
+                $ogeInput = array_merge($data['inline_old_gold'], [
+                    'branch_id' => $branchId,
+                    'customer_id' => $data['customer_id'] ?? null,
+                ]);
+                $createdExchange = $ogeService->createExchange($ogeInput, (int) $claims['sub']);
+                $oldGoldExchangeId = (int) $createdExchange['id'];
+                $oldGoldAdjustment = (float) $createdExchange['valuation_amount'];
+            }
+
             $advanceAdjustment = (float) ($data['advance_adjusted_amount'] ?? 0);
             // due_amount is what the customer still owes — an overpayment is change given at the counter, not a negative due.
             $dueAmount = max(0, round($calc['grand_total'] - $paidAmount - $oldGoldAdjustment - $advanceAdjustment, 2));
@@ -123,7 +146,7 @@ class InvoiceController
                 'ss' => $calc['subtotal_stone_charges'], 'so' => $calc['subtotal_other_charges'], 'idt' => $calc['item_discount_total'],
                 'bdt' => $data['bill_discount_type'] ?? 'none', 'bdv' => (float) ($data['bill_discount_value'] ?? 0), 'bda' => $calc['bill_discount_amount'],
                 'ta' => $calc['taxable_amount'], 'cgst' => $calc['cgst_amount'], 'sgst' => $calc['sgst_amount'], 'igst' => $calc['igst_amount'],
-                'ro' => $calc['round_off'], 'gt' => $calc['grand_total'], 'oge' => $data['old_gold_exchange_id'] ?? null, 'oga' => $oldGoldAdjustment,
+                'ro' => $calc['round_off'], 'gt' => $calc['grand_total'], 'oge' => $oldGoldExchangeId, 'oga' => $oldGoldAdjustment,
                 'aa' => $advanceAdjustment, 'paid' => $paidAmount, 'due' => $dueAmount,
             ]);
             $invoiceId = (int) $this->pdo->lastInsertId();
@@ -147,9 +170,9 @@ class InvoiceController
                 }
             }
 
-            if ($oldGoldAdjustment > 0 && !empty($data['old_gold_exchange_id'])) {
+            if ($oldGoldAdjustment > 0 && !empty($oldGoldExchangeId)) {
                 $this->pdo->prepare('UPDATE old_gold_exchanges SET status = \'adjusted_to_invoice\', settled_invoice_id = :i WHERE id = :e')
-                    ->execute(['i' => $invoiceId, 'e' => $data['old_gold_exchange_id']]);
+                    ->execute(['i' => $invoiceId, 'e' => $oldGoldExchangeId]);
                 $this->pdo->prepare('INSERT INTO invoice_payments (invoice_id, payment_method, amount, reference_no) VALUES (:i, \'old_gold_adjustment\', :a, NULL)')
                     ->execute(['i' => $invoiceId, 'a' => $oldGoldAdjustment]);
             }
@@ -224,39 +247,217 @@ class InvoiceController
         $claims = JwtAuthMiddleware::authenticate();
         $branchId = $_GET['branch_id'] ?? $claims['branch_id'];
         $status = $_GET['status'] ?? null;
+        $search = trim((string) ($_GET['search'] ?? ''));
+        $dateFrom = $_GET['date_from'] ?? null;
+        $dateTo = $_GET['date_to'] ?? null;
         $page = max(1, (int) ($_GET['page'] ?? 1));
-        $limit = max(1, (int) ($_GET['limit'] ?? 20));
+        $limit = max(1, min(500, (int) ($_GET['limit'] ?? 10)));
 
-        $where = ['branch_id = :b'];
+        $where = ['inv.branch_id = :b'];
         $params = ['b' => $branchId];
-        if ($status) { $where[] = 'status = :st'; $params['st'] = $status; }
+        if ($status && $status !== 'all') {
+            $where[] = 'inv.status = :st';
+            $params['st'] = $status;
+        }
+        if ($search !== '') {
+            $where[] = "(inv.invoice_number LIKE :s1 OR COALESCE(c.name, 'Walk-in Customer') LIKE :s2 OR c.mobile LIKE :s3 OR inv.invoice_date LIKE :s4 OR inv.status LIKE :s5)";
+            $params['s1'] = $params['s2'] = $params['s3'] = $params['s4'] = $params['s5'] = "%{$search}%";
+        }
+        if ($dateFrom) {
+            $where[] = 'DATE(inv.invoice_date) >= :df';
+            $params['df'] = $dateFrom;
+        }
+        if ($dateTo) {
+            $where[] = 'DATE(inv.invoice_date) <= :dt';
+            $params['dt'] = $dateTo;
+        }
         $whereSql = 'WHERE ' . implode(' AND ', $where);
 
-        $countStmt = $this->pdo->prepare("SELECT COUNT(*) FROM invoices {$whereSql}");
+        $countStmt = $this->pdo->prepare("SELECT COUNT(*) FROM invoices inv LEFT JOIN customers c ON c.id = inv.customer_id {$whereSql}");
         $countStmt->execute($params);
         $total = (int) $countStmt->fetchColumn();
 
         $offset = ($page - 1) * $limit;
-        $stmt = $this->pdo->prepare("SELECT * FROM invoices {$whereSql} ORDER BY id DESC LIMIT {$limit} OFFSET {$offset}");
+        $sql = "SELECT inv.*, c.name AS customer_name, c.mobile AS customer_mobile, u.name AS cashier_name,
+                       (SELECT COUNT(*) FROM invoice_items ii WHERE ii.invoice_id = inv.id) AS item_count
+                FROM invoices inv
+                LEFT JOIN customers c ON c.id = inv.customer_id
+                LEFT JOIN users u ON u.id = inv.cashier_id
+                {$whereSql}
+                ORDER BY inv.id DESC LIMIT {$limit} OFFSET {$offset}";
+        $stmt = $this->pdo->prepare($sql);
         $stmt->execute($params);
 
         Response::json(['data' => $stmt->fetchAll(), 'total' => $total, 'page' => $page, 'limit' => $limit, 'total_pages' => (int) ceil($total / $limit)]);
     }
 
+    public function update(string $id): void
+    {
+        $claims = JwtAuthMiddleware::authenticate();
+        PermissionMiddleware::require($claims, 'billing.create');
+        $data = json_decode(file_get_contents('php://input'), true) ?? [];
+
+        $stmt = $this->pdo->prepare('SELECT * FROM invoices WHERE id = :id');
+        $stmt->execute(['id' => $id]);
+        $invoice = $stmt->fetch();
+        if (!$invoice) {
+            Response::error('Invoice not found', 404);
+        }
+
+        $customerLedger = new CustomerLedgerService($this->pdo);
+        $this->pdo->beginTransaction();
+        try {
+            if (array_key_exists('customer_id', $data)) {
+                $custId = $data['customer_id'] !== '' && $data['customer_id'] !== null ? (int) $data['customer_id'] : null;
+                $this->pdo->prepare('UPDATE invoices SET customer_id = :c WHERE id = :id')->execute(['c' => $custId, 'id' => $id]);
+                $invoice['customer_id'] = $custId;
+            }
+
+            $extraPay = (float) ($data['additional_payment_amount'] ?? 0);
+            if ($extraPay > 0 && $invoice['status'] === 'completed') {
+                $method = $data['additional_payment_method'] ?? 'cash';
+                $ref = $data['additional_payment_ref'] ?? null;
+                $this->pdo->prepare('INSERT INTO invoice_payments (invoice_id, payment_method, amount, reference_no) VALUES (:i, :m, :a, :r)')
+                    ->execute(['i' => $id, 'm' => $method, 'a' => $extraPay, 'r' => $ref]);
+
+                if ($method === 'cash') {
+                    $this->logCashMovement((int) $invoice['branch_id'], 'cash_collection', $extraPay, 'invoices', (int) $id);
+                }
+
+                $newPaid = round((float) $invoice['paid_amount'] + $extraPay, 2);
+                $newDue = max(0, round((float) $invoice['due_amount'] - $extraPay, 2));
+                $this->pdo->prepare('UPDATE invoices SET paid_amount = :p, due_amount = :d WHERE id = :id')
+                    ->execute(['p' => $newPaid, 'd' => $newDue, 'id' => $id]);
+
+                if (!empty($invoice['customer_id'])) {
+                    $customerLedger->record((int) $invoice['customer_id'], 'payment_received', -$extraPay, (int) $id, 'Payment updated on invoice', (int) $claims['sub']);
+                }
+            }
+
+            \App\Services\AuditLogService::record($this->pdo, (int) $claims['sub'], (int) $invoice['branch_id'], 'invoice.update', 'invoices', (int) $id, $data);
+            $this->pdo->commit();
+        } catch (\Throwable $e) {
+            $this->pdo->rollBack();
+            Response::error($e->getMessage(), 422);
+        }
+
+        Response::json($this->fullInvoice((int) $id));
+    }
+
+    public function destroy(string $id): void
+    {
+        $claims = JwtAuthMiddleware::authenticate();
+        $stmt = $this->pdo->prepare('SELECT * FROM invoices WHERE id = :id');
+        $stmt->execute(['id' => $id]);
+        $invoice = $stmt->fetch();
+        if (!$invoice) {
+            Response::error('Invoice not found', 404);
+        }
+
+        if ($invoice['status'] === 'held') {
+            PermissionMiddleware::require($claims, 'billing.create');
+        } else {
+            PermissionMiddleware::require($claims, 'billing.cancel_invoice');
+        }
+
+        // Prevent deletion if linked to sales returns
+        $retCheck = $this->pdo->prepare('SELECT COUNT(*) FROM sales_returns WHERE original_invoice_id = :id');
+        $retCheck->execute(['id' => $id]);
+        if ((int) $retCheck->fetchColumn() > 0) {
+            Response::error('Cannot delete invoice: sales return records reference this invoice.', 422);
+        }
+
+        $pieceService = new PieceMovementService($this->pdo);
+        $customerLedger = new CustomerLedgerService($this->pdo);
+
+        $this->pdo->beginTransaction();
+        try {
+            if ($invoice['status'] === 'held') {
+                $this->releaseHeldInvoice((int) $id, $pieceService, (int) $claims['sub']);
+                $this->pdo->commit();
+                Response::json(['success' => true]);
+            }
+
+            if ($invoice['status'] === 'completed') {
+                $items = $this->pdo->prepare('SELECT * FROM invoice_items WHERE invoice_id = :id');
+                $items->execute(['id' => $id]);
+                foreach ($items->fetchAll() as $item) {
+                    if ($item['piece_id']) {
+                        $pStmt = $this->pdo->prepare('SELECT status FROM item_pieces WHERE id = :pid');
+                        $pStmt->execute(['pid' => $item['piece_id']]);
+                        if ($pStmt->fetchColumn() === 'sold') {
+                            $pieceService->transition((int) $item['piece_id'], 'in_stock', 'finished_goods', 'sales_return_in', 'invoices', (int) $id, (int) $claims['sub'], 'invoice deleted');
+                        }
+                    }
+                }
+                if ((float) $invoice['due_amount'] > 0 && $invoice['customer_id']) {
+                    $customerLedger->record((int) $invoice['customer_id'], 'credit_reversal', (float) $invoice['due_amount'], (int) $id, 'invoice deleted', (int) $claims['sub']);
+                }
+            }
+
+            if (!empty($invoice['old_gold_exchange_id'])) {
+                $this->pdo->prepare("UPDATE old_gold_exchanges SET status = 'pending', settled_invoice_id = NULL WHERE id = :eid AND settled_invoice_id = :iid")
+                    ->execute(['eid' => $invoice['old_gold_exchange_id'], 'iid' => $id]);
+            }
+
+            $this->pdo->prepare('DELETE FROM invoice_payments WHERE invoice_id = :id')->execute(['id' => $id]);
+            $this->pdo->prepare('DELETE FROM invoice_items WHERE invoice_id = :id')->execute(['id' => $id]);
+            $this->pdo->prepare('DELETE FROM invoices WHERE id = :id')->execute(['id' => $id]);
+
+            \App\Services\AuditLogService::record($this->pdo, (int) $claims['sub'], (int) $invoice['branch_id'], 'invoice.delete', 'invoices', (int) $id, [
+                'invoice_number' => $invoice['invoice_number'],
+                'status' => $invoice['status'],
+                'grand_total' => $invoice['grand_total'],
+            ]);
+            $this->pdo->commit();
+        } catch (\Throwable $e) {
+            $this->pdo->rollBack();
+            Response::error($e->getMessage(), 422);
+        }
+
+        Response::json(['success' => true]);
+    }
+
     private function fullInvoice(int $id): array
     {
-        $stmt = $this->pdo->prepare('SELECT * FROM invoices WHERE id = :id');
+        $stmt = $this->pdo->prepare(
+            'SELECT inv.*, c.name AS customer_name, c.mobile AS customer_mobile, c.address AS customer_address, c.city AS customer_city, c.gstin AS customer_gstin
+             FROM invoices inv
+             LEFT JOIN customers c ON c.id = inv.customer_id
+             WHERE inv.id = :id'
+        );
         $stmt->execute(['id' => $id]);
         $invoice = $stmt->fetch();
         if (!$invoice) {
             Response::error('Not found', 404);
         }
-        $items = $this->pdo->prepare('SELECT * FROM invoice_items WHERE invoice_id = :id');
+        $items = $this->pdo->prepare(
+            'SELECT ii.*, p.karat_label
+             FROM invoice_items ii
+             LEFT JOIN purities p ON p.id = ii.purity_id
+             WHERE ii.invoice_id = :id'
+        );
         $items->execute(['id' => $id]);
         $payments = $this->pdo->prepare('SELECT * FROM invoice_payments WHERE invoice_id = :id');
         $payments->execute(['id' => $id]);
+        $company = $this->pdo->query('SELECT name, address, city, state_name, state_code, phone, email, gstin FROM company LIMIT 1')->fetch() ?: null;
+
+        $oldGoldExchange = null;
+        if (!empty($invoice['old_gold_exchange_id'])) {
+            $ogeStmt = $this->pdo->prepare(
+                'SELECT oge.*, mt.name AS metal_name
+                 FROM old_gold_exchanges oge
+                 LEFT JOIN metal_types mt ON mt.id = oge.metal_type_id
+                 WHERE oge.id = :id'
+            );
+            $ogeStmt->execute(['id' => $invoice['old_gold_exchange_id']]);
+            $oldGoldExchange = $ogeStmt->fetch() ?: null;
+        }
+
         $invoice['items'] = $items->fetchAll();
         $invoice['payments'] = $payments->fetchAll();
+        $invoice['company'] = $company;
+        $invoice['old_gold_exchange'] = $oldGoldExchange;
         return $invoice;
     }
 
@@ -339,14 +540,28 @@ class InvoiceController
         $defaultTax = $this->pdo->query("SELECT * FROM tax_codes WHERE is_default = 1 LIMIT 1")->fetch() ?: reset($taxCodes);
 
         $preparedLines = [];
+        $pieceSellingRateStmt = $this->pdo->prepare('SELECT selling_rate FROM item_pieces WHERE id = :id');
         foreach (($data['lines'] ?? []) as $line) {
             $tax = $taxCodes[$line['tax_code_id'] ?? null] ?? $defaultTax;
             $netWeight = isset($line['net_weight']) ? (float) $line['net_weight']
                 : \App\Services\WeightCalculator::netWeight((float) ($line['gross_weight'] ?? 0), (float) ($line['stone_weight'] ?? 0), (float) ($line['other_weight'] ?? 0));
+
+            $ratePerGram = null;
+            if (!empty($line['piece_id'])) {
+                $pieceSellingRateStmt->execute(['id' => $line['piece_id']]);
+                $sr = $pieceSellingRateStmt->fetchColumn();
+                if ($sr !== false && $sr !== null && (float) $sr > 0) {
+                    $ratePerGram = (float) $sr;
+                }
+            }
+            if ($ratePerGram === null) {
+                $ratePerGram = $this->rates->getCurrentRate((int) $line['purity_id']);
+            }
+
             $preparedLines[] = [
                 'key' => $line['piece_id'] ?? $line['item_id'] ?? uniqid(),
                 'net_weight' => $netWeight,
-                'rate_per_gram' => $this->rates->getCurrentRate((int) $line['purity_id']),
+                'rate_per_gram' => $ratePerGram,
                 'wastage_percent' => (float) ($line['wastage_percent'] ?? 0),
                 'making_charge_method' => $line['making_charge_method'] ?? 'per_gram',
                 'making_charge_value' => (float) ($line['making_charge_value'] ?? 0),

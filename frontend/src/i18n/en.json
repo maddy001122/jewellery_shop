@@ -1,7 +1,8 @@
 {
-  "app_name": "Jewellery POS",
+  "app_name": "SLJ · Sri Subbulakshmi",
   "dashboard": "Dashboard",
   "billing": "Billing",
+  "invoices": "Invoices",
   "items": "Items",
   "inventory": "Inventory",
   "metal_rates": "Metal Rates",
@@ -10,6 +11,7 @@
   "purchases": "Purchases",
   "old_gold_exchange": "Old Gold Exchange",
   "manufacturing": "Manufacturing",
+  "barcode_management": "Barcode Management",
   "returns": "Returns",
   "repairs": "Repairs",
   "cash_session": "Cash & Day Closing",
@@ -51,5 +53,6 @@
   "hold_bill": "Hold Bill",
   "complete_print": "Complete & Print",
   "dark_mode": "Dark Mode",
-  "light_mode": "Light Mode"
+  "light_mode": "Light Mode",
+  "more": "More"
 }

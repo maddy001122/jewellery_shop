@@ -3,6 +3,7 @@
 namespace App\Controllers;
 
 use App\Helpers\Response;
+use App\Helpers\Validator;
 use App\Middleware\JwtAuthMiddleware;
 use App\Middleware\PermissionMiddleware;
 use App\Services\AuditLogService;
@@ -38,6 +39,20 @@ class SettingsController
         if (!empty($data['company'])) {
             $allowed = ['name', 'logo_path', 'address', 'city', 'state_name', 'state_code', 'pincode', 'phone', 'email', 'gstin', 'gst_registered', 'currency_symbol', 'timezone'];
             $companyData = array_intersect_key($data['company'], array_flip($allowed));
+            if (array_key_exists('phone', $companyData)) {
+                $p = trim((string) ($companyData['phone'] ?? ''));
+                if ($p !== '' && !Validator::isValidPhone($p)) {
+                    Response::error('Shop Phone No must be a valid 10-digit number', 422);
+                }
+                $companyData['phone'] = $p !== '' ? $p : null;
+            }
+            if (array_key_exists('email', $companyData)) {
+                $em = trim((string) ($companyData['email'] ?? ''));
+                if ($em !== '' && !Validator::isValidEmail($em)) {
+                    Response::error('Please enter a valid shop email address', 422);
+                }
+                $companyData['email'] = $em !== '' ? $em : null;
+            }
             if (!empty($companyData)) {
                 $sets = implode(',', array_map(fn($c) => "{$c} = :{$c}", array_keys($companyData)));
                 $this->pdo->prepare("UPDATE company SET {$sets} WHERE id = 1")->execute($companyData);

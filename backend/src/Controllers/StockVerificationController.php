@@ -2,6 +2,7 @@
 
 namespace App\Controllers;
 
+use App\Helpers\Paginator;
 use App\Helpers\Response;
 use App\Middleware\JwtAuthMiddleware;
 use App\Middleware\PermissionMiddleware;
@@ -29,12 +30,29 @@ class StockVerificationController
     public function index(): void
     {
         $claims = JwtAuthMiddleware::authenticate();
-        $stmt = $this->pdo->prepare(
-            'SELECT svs.*, (SELECT COUNT(*) FROM stock_verification_lines WHERE session_id = svs.id) AS line_count
-             FROM stock_verification_sessions svs WHERE svs.branch_id = :b ORDER BY svs.id DESC LIMIT 100'
-        );
-        $stmt->execute(['b' => $this->branchId($claims)]);
-        Response::json($stmt->fetchAll());
+        $status = $_GET['status'] ?? null;
+        $search = trim((string) ($_GET['search'] ?? ''));
+
+        $where = ['svs.branch_id = :b'];
+        $params = ['b' => $this->branchId($claims)];
+        if ($status && $status !== 'all') {
+            $where[] = 'svs.status = :st';
+            $params['st'] = $status;
+        }
+        if ($search !== '') {
+            $where[] = '(svs.session_date LIKE :s1 OR svs.notes LIKE :s2 OR svs.status LIKE :s3)';
+            $params['s1'] = $params['s2'] = $params['s3'] = "%{$search}%";
+        }
+        $whereSql = 'WHERE ' . implode(' AND ', $where);
+
+        Response::json(Paginator::paginate(
+            $this->pdo,
+            "SELECT COUNT(*) FROM stock_verification_sessions svs {$whereSql}",
+            "SELECT svs.*, (SELECT COUNT(*) FROM stock_verification_lines WHERE session_id = svs.id) AS line_count
+             FROM stock_verification_sessions svs {$whereSql} ORDER BY svs.id DESC",
+            $params,
+            10
+        ));
     }
 
     public function show(string $id): void

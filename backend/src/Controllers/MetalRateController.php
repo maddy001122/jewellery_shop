@@ -2,6 +2,7 @@
 
 namespace App\Controllers;
 
+use App\Helpers\Paginator;
 use App\Helpers\Response;
 use App\Middleware\JwtAuthMiddleware;
 use App\Middleware\PermissionMiddleware;
@@ -50,13 +51,28 @@ class MetalRateController
     {
         JwtAuthMiddleware::authenticate();
         $purityId = $_GET['purity_id'] ?? null;
-        $days = (int) ($_GET['days'] ?? 30);
-        $sql = 'SELECT * FROM metal_rate_history WHERE fetched_at >= DATE_SUB(NOW(), INTERVAL :days DAY)';
-        $params = ['days' => $days];
-        if ($purityId) { $sql .= ' AND purity_id = :p'; $params['p'] = $purityId; }
-        $sql .= ' ORDER BY fetched_at DESC LIMIT 500';
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute($params);
-        Response::json($stmt->fetchAll());
+        $days = max(1, min(3650, (int) ($_GET['days'] ?? 30)));
+        $search = trim((string) ($_GET['search'] ?? ''));
+
+        $where = ["mrh.fetched_at >= DATE_SUB(NOW(), INTERVAL {$days} DAY)"];
+        $params = [];
+        if ($purityId) {
+            $where[] = 'mrh.purity_id = :p';
+            $params['p'] = $purityId;
+        }
+        if ($search !== '') {
+            $where[] = '(p.karat_label LIKE :s1 OR mt.name LIKE :s2 OR mrh.source LIKE :s3)';
+            $params['s1'] = $params['s2'] = $params['s3'] = "%{$search}%";
+        }
+        $whereSql = 'WHERE ' . implode(' AND ', $where);
+        $joins = 'FROM metal_rate_history mrh LEFT JOIN purities p ON p.id = mrh.purity_id LEFT JOIN metal_types mt ON mt.id = mrh.metal_type_id';
+
+        Response::json(Paginator::paginate(
+            $this->pdo,
+            "SELECT COUNT(*) {$joins} {$whereSql}",
+            "SELECT mrh.*, p.karat_label, mt.name AS metal_name {$joins} {$whereSql} ORDER BY mrh.fetched_at DESC, mrh.id DESC",
+            $params,
+            10
+        ));
     }
 }

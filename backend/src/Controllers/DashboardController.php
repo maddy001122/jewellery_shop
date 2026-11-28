@@ -57,12 +57,29 @@ class DashboardController
         $totalPieces->execute(['b' => $branchId]);
 
         $recentSales = $this->pdo->prepare(
-            "SELECT id, invoice_number, grand_total, invoice_date FROM invoices WHERE branch_id = :b AND status = 'completed' ORDER BY id DESC LIMIT 10"
+            "SELECT i.id, i.invoice_number, i.grand_total, i.old_gold_adjustment_amount, i.invoice_date,
+                    COALESCE(c.name, 'Walk-in Customer') AS customer_name
+             FROM invoices i
+             LEFT JOIN customers c ON c.id = i.customer_id
+             WHERE i.branch_id = :b AND i.status = 'completed'
+             ORDER BY i.id DESC LIMIT 10"
         );
         $recentSales->execute(['b' => $branchId]);
 
+        $heldBills = $this->pdo->prepare("SELECT COUNT(*) FROM invoices WHERE branch_id = :b AND status = 'held'");
+        $heldBills->execute(['b' => $branchId]);
+
+        $todayOldGold = $this->pdo->prepare(
+            "SELECT COALESCE(SUM(valuation_amount),0) AS val, COALESCE(SUM(fine_weight),0) AS wt, COUNT(*) AS cnt
+             FROM old_gold_exchanges
+             WHERE branch_id = :b AND DATE(created_at) = CURDATE()"
+        );
+        $todayOldGold->execute(['b' => $branchId]);
+        $ogToday = $todayOldGold->fetch();
+
         $rates = $this->pdo->query(
-            "SELECT mr.current_rate_per_gram, p.karat_label, mt.code AS metal_code FROM metal_rates mr
+            "SELECT mr.current_rate_per_gram, p.karat_label, p.fineness_permille, mt.code AS metal_code, mr.mode, mr.last_api_fetched_at
+             FROM metal_rates mr
              JOIN purities p ON p.id = mr.purity_id JOIN metal_types mt ON mt.id = mr.metal_type_id
              WHERE p.karat_label IN ('24K','22K','18K','999 Silver')"
         )->fetchAll();
@@ -77,6 +94,10 @@ class DashboardController
             'supplier_outstanding' => (float) $supplierOutstanding,
             'today_expenses' => (float) $todayExpenses->fetchColumn(),
             'total_pieces_in_stock' => (int) $totalPieces->fetchColumn(),
+            'held_bills_count' => (int) $heldBills->fetchColumn(),
+            'today_old_gold_total' => (float) ($ogToday['val'] ?? 0),
+            'today_old_gold_grams' => (float) ($ogToday['wt'] ?? 0),
+            'today_old_gold_count' => (int) ($ogToday['cnt'] ?? 0),
             'recent_sales' => $recentSales->fetchAll(),
             'rates' => $rates,
         ]);

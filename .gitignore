@@ -4,6 +4,7 @@ backend/.env.*
 !backend/.env.example
 backend/public/uploads/*
 !backend/public/uploads/.gitkeep
+!backend/public/uploads/amman.jpg
 backend/storage/
 
 frontend/node_modules/

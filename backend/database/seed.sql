@@ -1,8 +1,8 @@
 -- Jewellery POS — seed data: masters, roles/permissions, default admin, default branch/company.
 -- Default login: admin@jewellerypos.local / Admin@123  (change immediately in production)
 
-INSERT INTO company (id, name, address, city, state_name, state_code, gstin, gst_registered, currency_symbol, timezone)
-VALUES (1, 'My Jewellery Shop', 'Main Street', 'Chennai', 'Tamil Nadu', '33', NULL, 1, '₹', 'Asia/Kolkata');
+INSERT INTO company (id, name, address, city, state_name, state_code, phone, gstin, gst_registered, currency_symbol, timezone)
+VALUES (1, 'SRI SUBBULAKSHMI JEWELLERY', '14-7-46/க.எண்-10, அதிபன் காம்ப்ளக்ஸ், IOB பேங்க் எதிரில், சாந்தி ரைஸ் மில் அருகில்', 'சுரண்டை - 627 859', 'Tamil Nadu', '33', '98422 52283', '33CXUPS2161P2ZL', 1, '₹', 'Asia/Kolkata');
 
 INSERT INTO branches (id, code, name, state_code, invoice_prefix, is_active)
 VALUES (1, 'MAIN', 'Main Showroom', '33', 'JWL', 1);

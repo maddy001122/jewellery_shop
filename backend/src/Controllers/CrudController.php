@@ -20,7 +20,8 @@ class CrudController
         private array $columns,
         private string $managePermission,
         private ?string $codePrefix = null,
-        string $orderBy = 'id'
+        string $orderBy = 'id',
+        private array $searchColumns = ['name']
     ) {
         $this->model = new SimpleCrudModel($pdo, $table, $columns, $orderBy);
     }
@@ -28,10 +29,10 @@ class CrudController
     public function index(): void
     {
         JwtAuthMiddleware::authenticate();
-        $page = (int) ($_GET['page'] ?? 1);
-        $limit = (int) ($_GET['limit'] ?? 50);
-        $search = $_GET['search'] ?? null;
-        Response::json($this->model->paginate([], $page, $limit, $search, ['name']));
+        $page = max(1, (int) ($_GET['page'] ?? 1));
+        $limit = max(1, min(500, (int) ($_GET['limit'] ?? 10)));
+        $search = isset($_GET['search']) ? trim((string) $_GET['search']) : null;
+        Response::json($this->model->paginate([], $page, $limit, $search, $this->searchColumns));
     }
 
     public function show(string $id): void
@@ -46,6 +47,9 @@ class CrudController
         $claims = JwtAuthMiddleware::authenticate();
         PermissionMiddleware::require($claims, $this->managePermission);
         $data = json_decode(file_get_contents('php://input'), true) ?? [];
+        if ($this->table === 'suppliers') {
+            $this->validateSupplier($data);
+        }
         $id = $this->model->create($data);
         if ($this->codePrefix !== null && in_array('code', $this->columns, true) && empty($data['code'])) {
             $this->model->update($id, ['code' => CodeGenerator::fromId($this->codePrefix, $id)]);
@@ -58,6 +62,9 @@ class CrudController
         $claims = JwtAuthMiddleware::authenticate();
         PermissionMiddleware::require($claims, $this->managePermission);
         $data = json_decode(file_get_contents('php://input'), true) ?? [];
+        if ($this->table === 'suppliers') {
+            $this->validateSupplier($data);
+        }
         $this->model->update((int) $id, $data);
         Response::json($this->model->find((int) $id));
     }
@@ -66,7 +73,26 @@ class CrudController
     {
         $claims = JwtAuthMiddleware::authenticate();
         PermissionMiddleware::require($claims, $this->managePermission);
-        $this->model->delete((int) $id);
-        Response::json(['success' => true]);
+        try {
+            $this->model->delete((int) $id);
+            Response::json(['success' => true]);
+        } catch (\PDOException $e) {
+            Response::error('Cannot delete this record because it is linked to existing transactions or items.', 422);
+        }
+    }
+
+    private function validateSupplier(array $data): void
+    {
+        if (empty(trim((string) ($data['name'] ?? '')))) {
+            Response::error('Supplier name is required', 422);
+        }
+        $phone = trim((string) ($data['contact_number'] ?? ''));
+        if ($phone !== '' && !\App\Helpers\Validator::isValidPhone($phone)) {
+            Response::error('Supplier contact number must be a valid 10-digit mobile number', 422);
+        }
+        $gstin = trim((string) ($data['gstin'] ?? ''));
+        if ($gstin !== '' && !\App\Helpers\Validator::isValidGstin(strtoupper($gstin))) {
+            Response::error('Invalid GSTIN format', 422);
+        }
     }
 }

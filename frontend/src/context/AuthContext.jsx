@@ -3,11 +3,19 @@ import { login as apiLogin } from '../api/auth.js';
 
 const AuthContext = createContext(null);
 
-export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => {
+function readStoredUser() {
+  try {
     const raw = localStorage.getItem('jwl_user');
     return raw ? JSON.parse(raw) : null;
-  });
+  } catch {
+    localStorage.removeItem('jwl_user');
+    localStorage.removeItem('jwl_token');
+    return null;
+  }
+}
+
+export function AuthProvider({ children }) {
+  const [user, setUser] = useState(readStoredUser);
 
   const login = async (email, password) => {
     const { token, user: u } = await apiLogin(email, password);

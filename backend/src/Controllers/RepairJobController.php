@@ -2,6 +2,7 @@
 
 namespace App\Controllers;
 
+use App\Helpers\Paginator;
 use App\Helpers\Response;
 use App\Middleware\JwtAuthMiddleware;
 use App\Middleware\PermissionMiddleware;
@@ -30,16 +31,28 @@ class RepairJobController
         $claims = JwtAuthMiddleware::authenticate();
         $branchId = $_GET['branch_id'] ?? $claims['branch_id'];
         $status = $_GET['status'] ?? null;
+        $search = trim((string) ($_GET['search'] ?? ''));
+
         $where = ['rj.branch_id = :b'];
         $params = ['b' => $branchId];
-        if ($status) { $where[] = 'rj.status = :s'; $params['s'] = $status; }
-        $stmt = $this->pdo->prepare(
-            'SELECT rj.*, c.name AS customer_name, c.mobile AS customer_mobile, g.name AS goldsmith_name
-             FROM repair_jobs rj JOIN customers c ON c.id = rj.customer_id LEFT JOIN goldsmiths g ON g.id = rj.goldsmith_id
-             WHERE ' . implode(' AND ', $where) . ' ORDER BY rj.id DESC LIMIT 200'
-        );
-        $stmt->execute($params);
-        Response::json($stmt->fetchAll());
+        if ($status && $status !== 'all') {
+            $where[] = 'rj.status = :s';
+            $params['s'] = $status;
+        }
+        if ($search !== '') {
+            $where[] = '(rj.job_no LIKE :s1 OR rj.item_description LIKE :s2 OR c.name LIKE :s3 OR c.mobile LIKE :s4 OR g.name LIKE :s5)';
+            $params['s1'] = $params['s2'] = $params['s3'] = $params['s4'] = $params['s5'] = "%{$search}%";
+        }
+        $whereSql = 'WHERE ' . implode(' AND ', $where);
+        $joins = 'FROM repair_jobs rj JOIN customers c ON c.id = rj.customer_id LEFT JOIN goldsmiths g ON g.id = rj.goldsmith_id';
+
+        Response::json(Paginator::paginate(
+            $this->pdo,
+            "SELECT COUNT(*) {$joins} {$whereSql}",
+            "SELECT rj.*, c.name AS customer_name, c.mobile AS customer_mobile, g.name AS goldsmith_name {$joins} {$whereSql} ORDER BY rj.id DESC",
+            $params,
+            10
+        ));
     }
 
     public function show(string $id): void
@@ -65,9 +78,13 @@ class RepairJobController
              VALUES (:no, :b, :cust, :desc, :w, :metal, :purity, :type, :gold, :charges, :exp, \'received\', \'pending\', :actor)'
         )->execute([
             'no' => $jobNo, 'b' => $branchId, 'cust' => $data['customer_id'], 'desc' => $data['item_description'],
-            'w' => $data['received_weight'], 'metal' => $data['metal_type_id'], 'purity' => $data['purity_id'] ?? null,
-            'type' => $data['repair_type'], 'gold' => $data['goldsmith_id'] ?? null, 'charges' => $data['job_charges'] ?? 0,
-            'exp' => $data['expected_delivery_date'] ?? null, 'actor' => $claims['sub'],
+            'w' => $data['received_weight'], 'metal' => $data['metal_type_id'],
+            'purity' => !empty($data['purity_id']) ? $data['purity_id'] : null,
+            'type' => $data['repair_type'],
+            'gold' => !empty($data['goldsmith_id']) ? $data['goldsmith_id'] : null,
+            'charges' => !empty($data['job_charges']) ? $data['job_charges'] : 0,
+            'exp' => !empty($data['expected_delivery_date']) ? $data['expected_delivery_date'] : null,
+            'actor' => $claims['sub'],
         ]);
         $id = (int) $this->pdo->lastInsertId();
         $stmt = $this->pdo->prepare('SELECT * FROM repair_jobs WHERE id = :id');

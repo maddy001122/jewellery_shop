@@ -2,6 +2,7 @@
 
 namespace App\Controllers;
 
+use App\Helpers\Paginator;
 use App\Helpers\Response;
 use App\Middleware\JwtAuthMiddleware;
 use App\Middleware\PermissionMiddleware;
@@ -17,12 +18,28 @@ class OldGoldExchangeController
         $claims = JwtAuthMiddleware::authenticate();
         $branchId = $_GET['branch_id'] ?? $claims['branch_id'];
         $status = $_GET['status'] ?? null;
-        $where = ['branch_id = :b'];
+        $search = trim((string) ($_GET['search'] ?? ''));
+
+        $where = ['oge.branch_id = :b'];
         $params = ['b' => $branchId];
-        if ($status) { $where[] = 'status = :s'; $params['s'] = $status; }
-        $stmt = $this->pdo->prepare('SELECT * FROM old_gold_exchanges WHERE ' . implode(' AND ', $where) . ' ORDER BY id DESC LIMIT 200');
-        $stmt->execute($params);
-        Response::json($stmt->fetchAll());
+        if ($status && $status !== 'all') {
+            $where[] = 'oge.status = :s';
+            $params['s'] = $status;
+        }
+        if ($search !== '') {
+            $where[] = '(oge.exchange_no LIKE :s1 OR oge.item_description LIKE :s2 OR c.name LIKE :s3 OR c.mobile LIKE :s4 OR mt.name LIKE :s5)';
+            $params['s1'] = $params['s2'] = $params['s3'] = $params['s4'] = $params['s5'] = "%{$search}%";
+        }
+        $whereSql = 'WHERE ' . implode(' AND ', $where);
+        $joins = 'FROM old_gold_exchanges oge LEFT JOIN customers c ON c.id = oge.customer_id LEFT JOIN metal_types mt ON mt.id = oge.metal_type_id';
+
+        Response::json(Paginator::paginate(
+            $this->pdo,
+            "SELECT COUNT(*) {$joins} {$whereSql}",
+            "SELECT oge.*, c.name AS customer_name, c.mobile AS customer_mobile, mt.name AS metal_name {$joins} {$whereSql} ORDER BY oge.id DESC",
+            $params,
+            10
+        ));
     }
 
     public function show(string $id): void

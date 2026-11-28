@@ -2,6 +2,7 @@ import { apiClient } from './client.js';
 
 // Thin wrappers — one function per endpoint, no business logic here (that stays server-side).
 const list = (path) => (params) => apiClient.get(path, { params }).then((r) => r.data);
+const listData = (path) => (params) => apiClient.get(path, { params }).then((r) => (Array.isArray(r.data) ? r.data : r.data?.data || []));
 const getOne = (path) => (id) => apiClient.get(`${path}/${id}`).then((r) => r.data);
 const create = (path) => (data) => apiClient.post(path, data).then((r) => r.data);
 const update = (path) => (id, data) => apiClient.put(`${path}/${id}`, data).then((r) => r.data);
@@ -16,12 +17,12 @@ export const piecesApi = {
 };
 export const categoriesApi = { list: list('/categories'), create: create('/categories'), update: update('/categories'), remove: remove('/categories') };
 export const puritiesApi = { list: list('/purities'), create: create('/purities'), update: update('/purities') };
-export const metalTypesApi = { list: list('/metal-types') };
-export const taxCodesApi = { list: list('/tax-codes'), create: create('/tax-codes'), update: update('/tax-codes') };
-export const branchesApi = { list: list('/branches') };
-export const suppliersApi = { list: list('/suppliers'), get: getOne('/suppliers'), create: create('/suppliers'), update: update('/suppliers') };
+export const metalTypesApi = { list: listData('/metal-types') };
+export const taxCodesApi = { list: listData('/tax-codes'), create: create('/tax-codes'), update: update('/tax-codes') };
+export const branchesApi = { list: listData('/branches') };
+export const suppliersApi = { list: list('/suppliers'), get: getOne('/suppliers'), create: create('/suppliers'), update: update('/suppliers'), remove: remove('/suppliers') };
 export const goldsmithsApi = { list: list('/goldsmiths'), create: create('/goldsmiths') };
-export const customersApi = { list: list('/customers'), get: getOne('/customers'), create: create('/customers'), update: update('/customers') };
+export const customersApi = { list: list('/customers'), get: getOne('/customers'), create: create('/customers'), update: update('/customers'), remove: remove('/customers') };
 
 export const metalRatesApi = {
   list: () => apiClient.get('/metal-rates').then((r) => r.data),
@@ -34,6 +35,8 @@ export const metalRatesApi = {
 export const invoicesApi = {
   list: list('/invoices'),
   get: getOne('/invoices'),
+  update: update('/invoices'),
+  remove: remove('/invoices'),
   calculate: (payload) => apiClient.post('/invoices/calculate', payload).then((r) => r.data),
   hold: (payload) => apiClient.post('/invoices/hold', payload).then((r) => r.data),
   discardHold: (id) => apiClient.delete(`/invoices/${id}/hold`).then((r) => r.data),
@@ -60,6 +63,7 @@ export const usersApi = {
   list: list('/users'),
   create: create('/users'),
   update: update('/users'),
+  remove: remove('/users'),
   roles: () => apiClient.get('/roles').then((r) => r.data),
   permissions: () => apiClient.get('/permissions').then((r) => r.data),
   rolePermissions: (roleId) => apiClient.get(`/roles/${roleId}/permissions`).then((r) => r.data),
@@ -118,4 +122,10 @@ export const stockVerificationApi = {
 export const auditLogApi = {
   list: list('/audit-logs'),
   actions: () => apiClient.get('/audit-logs/actions').then((r) => r.data),
+};
+
+export const barcodeLabelsApi = {
+  summary: () => apiClient.get('/barcode-labels/summary').then((r) => r.data),
+  markPrinted: (piece_ids) => apiClient.post('/barcode-labels/mark-printed', { piece_ids }).then((r) => r.data),
+  regenerateStuck: () => apiClient.post('/barcode-labels/regenerate-stuck').then((r) => r.data),
 };

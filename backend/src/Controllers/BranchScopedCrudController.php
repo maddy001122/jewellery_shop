@@ -23,7 +23,8 @@ class BranchScopedCrudController
         private ?string $codePrefix = null,
         private string $codeColumn = 'code',
         private array $autoDefaults = [],
-        private ?\Closure $onCreated = null
+        private ?\Closure $onCreated = null,
+        private array $searchColumns = ['name']
     ) {
         $this->model = new SimpleCrudModel($pdo, $table, $columns, $orderBy);
     }
@@ -40,10 +41,10 @@ class BranchScopedCrudController
     public function index(): void
     {
         $claims = JwtAuthMiddleware::authenticate();
-        $page = (int) ($_GET['page'] ?? 1);
-        $limit = (int) ($_GET['limit'] ?? 20);
-        $search = $_GET['search'] ?? null;
-        Response::json($this->model->paginate(['branch_id' => $this->resolveBranchId($claims)], $page, $limit, $search, ['name']));
+        $page = max(1, (int) ($_GET['page'] ?? 1));
+        $limit = max(1, min(500, (int) ($_GET['limit'] ?? 10)));
+        $search = isset($_GET['search']) ? trim((string) $_GET['search']) : null;
+        Response::json($this->model->paginate(['branch_id' => $this->resolveBranchId($claims)], $page, $limit, $search, $this->searchColumns));
     }
 
     public function show(string $id): void
